@@ -1,79 +1,85 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:grooceries/core/models/siparis.model.dart';
-import 'package:grooceries/core/state/sepet_deposu.dart';
+import 'package:grooceries/core/sunucu/sunucu.dart';
+import 'package:latlong2/latlong.dart';
 
-/// Müşteri, admin ve kuryenin ortak kullandığı sipariş listesi.
-/// Geçersiz geçişler (ör. onaysız siparişi teslim etmek) yok sayılır, false döner.
+/// Giriş yapan kişinin görebildiği siparişler. Kimin neyi göreceğine ve hangi
+/// aşamaya geçilebileceğine veritabanı karar verir.
 class SiparisDeposu extends ChangeNotifier {
-  final List<Siparis> _siparisler = [];
-  int _sonNo = 1000;
+  List<Siparis> siparisler = const [];
+  List<BekleyenTeslimat> bekleyenler = const [];
+  Map<String, LatLng> kuryeKonumlari = const {};
+  bool yuklendi = false;
+  String? hata;
 
-  /// En yeni sipariş en üstte.
-  List<Siparis> get siparisler => List.unmodifiable(_siparisler.reversed);
+  Rol? _rol;
+  StreamSubscription<void>? _abonelik;
+  Timer? _zamanlayici;
+  int _istek = 0;
 
-  Siparis? bul(String id) => _siparisler.where((s) => s.id == id).firstOrNull;
+  Siparis? bul(String id) => siparisler.where((s) => s.id == id).firstOrNull;
 
-  /// Sepeti siparişe çevirir ve sepeti boşaltır. Engel varsa null döner.
-  Siparis? olustur(
-    SepetDeposu sepet, {
-    required String musteriAd,
-    required String telefon,
-    required String teslimatAdresi,
-  }) {
-    final market = sepet.market;
-    if (market == null || sepet.engel != null) return null;
-    final siparis = Siparis(
-      id: '${++_sonNo}',
-      marketId: market.id,
-      marketAd: market.ad,
-      marketAdres: market.adres,
-      musteriAd: musteriAd,
-      telefon: telefon,
-      teslimatAdresi: teslimatAdresi,
-      kalemler: sepet.kalemler,
-      teslimatUcreti: market.teslimatUcreti,
-      olusturulma: DateTime.now(),
+  void dinle(Rol rol) {
+    birak();
+    _rol = rol;
+    _abonelik = sunucu.degisimler().listen((_) => yenile());
+    // Kurye, almadığı işlerin canlı bildirimini alamaz (görme yetkisi yok);
+    // bu yüzden sık sorar. Diğerlerinde bağlantı kopmasına karşı yedektir.
+    _zamanlayici = Timer.periodic(
+      Duration(seconds: rol == Rol.kurye ? 10 : 30),
+      (_) => yenile(),
     );
-    _siparisler.add(siparis);
-    sepet.bosalt();
-    notifyListeners();
-    return siparis;
+    yenile();
   }
 
-  // Admin
-  bool onayla(String id) =>
-      _gecis(id, SiparisDurumu.bekliyor, SiparisDurumu.hazirlaniyor);
-  bool hazir(String id) =>
-      _gecis(id, SiparisDurumu.hazirlaniyor, SiparisDurumu.kuryeBekliyor);
-
-  /// Kurye yola çıktıktan sonra iptal edilemez.
-  bool iptalEt(String id) {
-    final durum = bul(id)?.durum;
-    if (durum == null || durum.index >= SiparisDurumu.yolda.index) return false;
-    return _gecis(id, durum, SiparisDurumu.iptal);
+  void birak() {
+    _istek++;
+    _rol = null;
+    _abonelik?.cancel();
+    _abonelik = null;
+    _zamanlayici?.cancel();
+    _zamanlayici = null;
+    siparisler = const [];
+    bekleyenler = const [];
+    kuryeKonumlari = const {};
+    yuklendi = false;
+    hata = null;
+    notifyListeners();
   }
 
-  // Kurye
-  bool yolaCik(String id, String kuryeAd) => _gecis(
-    id,
-    SiparisDurumu.kuryeBekliyor,
-    SiparisDurumu.yolda,
-    kuryeAd: kuryeAd,
-  );
-  bool teslimEt(String id) =>
-      _gecis(id, SiparisDurumu.yolda, SiparisDurumu.teslimEdildi);
-
-  bool _gecis(
-    String id,
-    SiparisDurumu beklenen,
-    SiparisDurumu yeni, {
-    String? kuryeAd,
-  }) {
-    final i = _siparisler.indexWhere((s) => s.id == id);
-    if (i == -1 || _siparisler[i].durum != beklenen) return false;
-    _siparisler[i] = _siparisler[i].kopyala(durum: yeni, kuryeAd: kuryeAd);
+  Future<void> yenile() async {
+    final rol = _rol;
+    if (rol == null) return;
+    final istek = ++_istek;
+    try {
+      final (yeniSiparisler, yeniKonumlar, yeniBekleyenler) = await (
+        sunucu.siparisler(),
+        sunucu.kuryeKonumlari(),
+        rol == Rol.kurye
+            ? sunucu.bekleyenTeslimatlar()
+            : Future.value(const <BekleyenTeslimat>[]),
+      ).wait;
+      if (istek != _istek) return; // Daha yeni bir istek var.
+      siparisler = yeniSiparisler;
+      kuryeKonumlari = yeniKonumlar;
+      bekleyenler = yeniBekleyenler;
+      yuklendi = true;
+      hata = null;
+    } catch (_) {
+      if (istek != _istek) return;
+      hata = 'Siparişler yüklenemedi';
+    }
     notifyListeners();
-    return true;
+  }
+
+  Future<void> ilerlet(String id, SiparisDurumu yeni) async {
+    try {
+      await sunucu.siparisIlerlet(id, yeni);
+    } finally {
+      await yenile(); // Başkası önce davrandıysa liste de düzelsin.
+    }
   }
 }
 

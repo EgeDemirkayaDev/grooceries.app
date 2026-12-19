@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:grooceries/core/state/oturum_deposu.dart';
 import 'package:grooceries/core/state/siparis_deposu.dart';
 import 'package:grooceries/core/widgets/ortak.dart';
 
@@ -10,9 +11,23 @@ class SiparislerimView extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Siparişlerim')),
     body: ListenableBuilder(
-      listenable: siparisDeposu,
+      listenable: Listenable.merge([siparisDeposu, oturumDeposu]),
       builder: (context, _) {
-        final siparisler = siparisDeposu.siparisler;
+        if (!oturumDeposu.girisYapildi) {
+          return const GirisGerekli();
+        }
+        if (!siparisDeposu.yuklendi) {
+          return Yukleniyor(
+            hata: oturumDeposu.hata ?? siparisDeposu.hata,
+            tekrar: () {
+              oturumDeposu.yenile();
+              siparisDeposu.yenile();
+            },
+          );
+        }
+        final siparisler = siparisDeposu.siparisler
+            .where((s) => s.musteriId == oturumDeposu.kullaniciId)
+            .toList();
         if (siparisler.isEmpty) {
           return const BosDurum(
             ikon: Icons.receipt_long_outlined,

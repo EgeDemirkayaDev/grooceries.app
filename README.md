@@ -2,37 +2,42 @@
 
 Yerel marketleri ve ürünleri keşfetmeyi kolaylaştırmayı hedefleyen, Flutter ile geliştirilen çapraz platform mobil uygulama.
 
-> **Durum: erken geliştirme aşamasında.** Şu an proje iskeleti, tema, yönlendirme (routing) ve market ana sayfası hazır. Ürün listeleme, arama ve veri katmanı henüz eklenmedi.
+> **Durum: geliştirme aşamasında.** Üç uygulama ortak Supabase veritabanını kullanır. Harita görselleri, kalıcı uygulama adı seçilene kadar kapalıdır.
 
-## Mevcut yapı
+## Üç uygulama, tek kod
 
-- Flutter ile tek kod tabanından Android, iOS, web ve masaüstü desteği
-- [`go_router`](https://pub.dev/packages/go_router) ile sayfa yönlendirme
-- Özelleştirilmiş uygulama teması (`lib/core/theme`)
-- Özellik tabanlı klasör düzeni (`lib/features/...`)
+| Uygulama | Nerede | Çalıştırma |
+| --- | --- | --- |
+| Müşteri | Telefon | `flutter run` |
+| Kurye | Telefon | `flutter run -t lib/main_kurye.dart` |
+| Admin paneli | Tarayıcı | `flutter run -d chrome -t lib/main_admin.dart` |
 
-## Planlananlar
+Müşteriler uygulamadan üye olur. Kurye ve admin rolleri veritabanında `profiller.rol` alanından verilir.
 
-- Ürün ve market listeleme
-- Arama ve filtreleme
-- State management (Provider / Riverpod / Bloc arasından seçilecek)
-- Backend entegrasyonu
+## Veritabanı
 
-## Çalıştırma
+Şema ve erişim kuralları `supabase/migrations` içinde. Kuralları yerelde denemek için (podman gerekir):
 
 ```bash
-flutter pub get
-flutter run
+supabase/tests/calistir.sh
 ```
 
 ## Proje yapısı
 
 ```
 lib/
-  main.dart
+  main.dart, main_kurye.dart, main_admin.dart
   core/
-    router/    # go_router yapılandırması
-    theme/     # uygulama teması
-  features/
-    home/      # market ana sayfası
+    models/    # Market, Urun, Siparis
+    state/     # market, sepet, sipariş, konum ve oturum depoları
+    sunucu/    # sunucu arayüzü ve Supabase bağlantısı
+    widgets/   # ortak bileşenler ve harita
+  features/    # ekranlar
+supabase/      # veritabanı şeması ve testleri
+```
+
+## Testler
+
+```bash
+flutter test
 ```

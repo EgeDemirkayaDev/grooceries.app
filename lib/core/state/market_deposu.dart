@@ -1,50 +1,61 @@
 import 'package:flutter/foundation.dart';
-import 'package:grooceries/core/constants/mock_data.dart';
 import 'package:grooceries/core/models/market.model.dart';
+import 'package:grooceries/core/state/konum_deposu.dart';
+import 'package:grooceries/core/sunucu/sunucu.dart';
+import 'package:latlong2/latlong.dart';
 
-/// Marketlerin ve ürünlerin tek kaynağı. Şimdilik sahte veriyle başlar;
-/// sunucu gelince sadece bu sınıfın içi değişecek.
+/// Sunucudan okunan marketler ve ürünleri.
 class MarketDeposu extends ChangeNotifier {
-  final List<Market> _marketler;
+  List<Market> _marketler = const [];
+  bool yuklendi = false;
+  String? hata;
 
-  MarketDeposu([List<Market>? marketler])
-    : _marketler = [...(marketler ?? sahteVeritabani)];
+  List<Market> get marketler => _marketler;
 
-  List<Market> get marketler => List.unmodifiable(_marketler);
+  Future<void> yenile() async {
+    try {
+      _marketler = await sunucu.marketler();
+      yuklendi = true;
+      hata = null;
+    } on SunucuHatasi catch (h) {
+      hata = h.mesaj;
+    }
+    notifyListeners();
+  }
 
   Market? bul(String? id) => _marketler.where((m) => m.id == id).firstOrNull;
 
-  /// Market adında veya sattığı ürünlerde arar.
-  List<Market> ara(String sorgu) => _marketler
-      .where(
-        (m) =>
-            eslesir(m.ad, sorgu) || m.urunler.any((u) => eslesir(u.ad, sorgu)),
-      )
-      .toList();
+  /// Market adında veya sattığı ürünlerde arar. Konum verilirse yalnızca oraya
+  /// teslimat yapanları, yakından uzağa sıralı döner.
+  List<Market> ara(String sorgu, {LatLng? konum}) {
+    final sonuc = _marketler
+        .where(
+          (m) =>
+              (konum == null || m.teslimEder(konum)) &&
+              (eslesir(m.ad, sorgu) ||
+                  m.urunler.any((u) => eslesir(u.ad, sorgu))),
+        )
+        .toList();
+    if (konum != null) {
+      sonuc.sort(
+        (a, b) => mesafeKm(a.konum, konum).compareTo(mesafeKm(b.konum, konum)),
+      );
+    }
+    return sonuc;
+  }
 
-  void acikAyarla(String marketId, bool acik) =>
-      _degistir(marketId, (m) => m.kopyala(acik: acik));
+  Future<void> acikAyarla(String marketId, bool acik) async {
+    await sunucu.marketAcik(marketId, acik);
+    await yenile();
+  }
 
-  void urunGuncelle(
-    String marketId,
+  Future<void> urunGuncelle(
     String urunId, {
     double? fiyat,
     bool? stokta,
-  }) => _degistir(
-    marketId,
-    (m) => m.kopyala(
-      urunler: [
-        for (final u in m.urunler)
-          u.id == urunId ? u.kopyala(fiyat: fiyat, stokta: stokta) : u,
-      ],
-    ),
-  );
-
-  void _degistir(String id, Market Function(Market) islem) {
-    final i = _marketler.indexWhere((m) => m.id == id);
-    if (i == -1) return;
-    _marketler[i] = islem(_marketler[i]);
-    notifyListeners();
+  }) async {
+    await sunucu.urunGuncelle(urunId, fiyat: fiyat, stokta: stokta);
+    await yenile();
   }
 }
 

@@ -1,17 +1,19 @@
 import 'package:grooceries/core/models/market.model.dart';
+import 'package:latlong2/latlong.dart';
 
 /// Siparişin geçtiği aşamalar. Sıra önemli: müşteri takip ekranı bu sırayı
 /// kullanır. [iptal] akışın dışındadır.
 enum SiparisDurumu {
-  bekliyor('Onay bekliyor'),
-  hazirlaniyor('Hazırlanıyor'),
-  kuryeBekliyor('Kurye bekliyor'),
-  yolda('Yolda'),
-  teslimEdildi('Teslim edildi'),
-  iptal('İptal edildi');
+  bekliyor('Onay bekliyor', 'bekliyor'),
+  hazirlaniyor('Hazırlanıyor', 'hazirlaniyor'),
+  kuryeBekliyor('Kurye bekliyor', 'kurye_bekliyor'),
+  yolda('Yolda', 'yolda'),
+  teslimEdildi('Teslim edildi', 'teslim_edildi'),
+  iptal('İptal edildi', 'iptal');
 
   final String etiket;
-  const SiparisDurumu(this.etiket);
+  final String dbAdi;
+  const SiparisDurumu(this.etiket, this.dbAdi);
 
   bool get bitti => this == teslimEdildi || this == iptal;
 }
@@ -28,48 +30,51 @@ class SepetKalemi {
 
 class Siparis {
   final String id;
-  final String marketId;
+  final String musteriId;
   final String marketAd;
   final String marketAdres;
+  final LatLng marketKonumu;
   final String musteriAd;
   final String telefon;
   final String teslimatAdresi;
+  final LatLng teslimatKonumu;
   final List<SepetKalemi> kalemler;
+  final double araToplam;
   final double teslimatUcreti;
-  final DateTime olusturulma;
   final SiparisDurumu durum;
-  final String? kuryeAd;
+  final String? kuryeId;
 
   const Siparis({
     required this.id,
-    required this.marketId,
+    required this.musteriId,
     required this.marketAd,
     required this.marketAdres,
+    required this.marketKonumu,
     required this.musteriAd,
     required this.telefon,
     required this.teslimatAdresi,
+    required this.teslimatKonumu,
     required this.kalemler,
+    required this.araToplam,
     required this.teslimatUcreti,
-    required this.olusturulma,
-    this.durum = SiparisDurumu.bekliyor,
-    this.kuryeAd,
+    required this.durum,
+    this.kuryeId,
   });
 
-  double get araToplam => kalemler.fold(0, (t, k) => t + k.tutar);
   double get toplam => araToplam + teslimatUcreti;
+}
 
-  Siparis kopyala({SiparisDurumu? durum, String? kuryeAd}) => Siparis(
-    id: id,
-    marketId: marketId,
-    marketAd: marketAd,
-    marketAdres: marketAdres,
-    musteriAd: musteriAd,
-    telefon: telefon,
-    teslimatAdresi: teslimatAdresi,
-    kalemler: kalemler,
-    teslimatUcreti: teslimatUcreti,
-    olusturulma: olusturulma,
-    durum: durum ?? this.durum,
-    kuryeAd: kuryeAd ?? this.kuryeAd,
-  );
+/// Kuryenin henüz almadığı iş. Müşteri bilgisi bilerek yoktur.
+class BekleyenTeslimat {
+  final String id;
+  final String marketAd;
+  final String marketAdres;
+  final double mesafeKm;
+
+  const BekleyenTeslimat({
+    required this.id,
+    required this.marketAd,
+    required this.marketAdres,
+    required this.mesafeKm,
+  });
 }

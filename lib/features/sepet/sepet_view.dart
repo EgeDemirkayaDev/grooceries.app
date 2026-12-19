@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:grooceries/core/state/konum_deposu.dart';
+import 'package:grooceries/core/state/market_deposu.dart';
+import 'package:grooceries/core/state/oturum_deposu.dart';
 import 'package:grooceries/core/state/sepet_deposu.dart';
 import 'package:grooceries/core/state/siparis_deposu.dart';
+import 'package:grooceries/core/sunucu/sunucu.dart';
 import 'package:grooceries/core/widgets/ortak.dart';
 
 class SepetView extends StatefulWidget {
@@ -16,6 +20,7 @@ class _SepetViewState extends State<SepetView> {
   final _ad = TextEditingController();
   final _telefon = TextEditingController();
   final _adres = TextEditingController();
+  bool _gonderiliyor = false;
 
   @override
   void dispose() {
@@ -25,15 +30,39 @@ class _SepetViewState extends State<SepetView> {
     super.dispose();
   }
 
-  void _siparisVer() {
+  Future<void> _siparisVer() async {
     if (!_form.currentState!.validate()) return;
-    final siparis = siparisDeposu.olustur(
-      sepetDeposu,
-      musteriAd: _ad.text.trim(),
-      telefon: _telefon.text.trim(),
-      teslimatAdresi: _adres.text.trim(),
-    );
-    if (siparis != null) context.pushReplacement('/siparis/${siparis.id}');
+    if (!oturumDeposu.girisYapildi) {
+      await context.push('/giris');
+      return; // Müşteri giriş yapıp sepetini son kez görerek onaylar.
+    }
+    setState(() => _gonderiliyor = true);
+    await calistir(context, () async {
+      // Ekrandaki tutar eskiyse müşteri onaylamadığı bir fiyat ödemesin.
+      final gorulen = sepetDeposu.toplam;
+      await marketDeposu.yenile();
+      if (marketDeposu.hata != null) throw SunucuHatasi(marketDeposu.hata!);
+      final konum = konumDeposu.konum;
+      final engel = sepetDeposu.engel(konum);
+      if (engel != null) throw SunucuHatasi(engel);
+      if ((sepetDeposu.toplam - gorulen).abs() > 0.001) {
+        throw const SunucuHatasi(
+          'Fiyatlar değişti, sepeti tekrar kontrol edin',
+        );
+      }
+      final id = await sunucu.siparisVer(
+        marketId: sepetDeposu.market!.id,
+        kalemler: sepetDeposu.kalemler,
+        musteriAd: _ad.text.trim(),
+        telefon: _telefon.text.trim(),
+        adres: _adres.text.trim(),
+        konum: konum!,
+      );
+      sepetDeposu.bosalt();
+      await siparisDeposu.yenile(); // Takip ekranı siparişi bulabilsin.
+      if (mounted) context.pushReplacement('/siparis/$id');
+    });
+    if (mounted) setState(() => _gonderiliyor = false);
   }
 
   @override
@@ -41,7 +70,7 @@ class _SepetViewState extends State<SepetView> {
     return Scaffold(
       appBar: AppBar(title: const Text('Sepetim')),
       body: ListenableBuilder(
-        listenable: sepetDeposu,
+        listenable: Listenable.merge([sepetDeposu, konumDeposu]),
         builder: (context, _) {
           final market = sepetDeposu.market;
           final kalemler = sepetDeposu.kalemler;
@@ -51,7 +80,7 @@ class _SepetViewState extends State<SepetView> {
               mesaj: 'Sepetiniz boş',
             );
           }
-          final engel = sepetDeposu.engel;
+          final engel = sepetDeposu.engel(konumDeposu.konum);
           return Form(
             key: _form,
             child: SingleChildScrollView(
@@ -91,9 +120,23 @@ class _SepetViewState extends State<SepetView> {
                   _satir('Teslimat', market.teslimatUcreti),
                   _satir('Toplam', sepetDeposu.toplam, kalin: true),
                   const SizedBox(height: 24),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/konum'),
+                    icon: const Icon(Icons.location_on_outlined),
+                    label: Text(
+                      konumDeposu.konum == null
+                          ? 'Haritadan konum seç'
+                          : 'Konum seçildi · değiştir',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   _alan(_ad, 'Ad soyad', TextInputType.name),
                   _alan(_telefon, 'Telefon', TextInputType.phone),
-                  _alan(_adres, 'Teslimat adresi', TextInputType.streetAddress),
+                  _alan(
+                    _adres,
+                    'Adres (sokak, kapı no, kat)',
+                    TextInputType.streetAddress,
+                  ),
                   const Text('Ödeme kapıda yapılır.'),
                   const SizedBox(height: 12),
                   if (engel != null)
@@ -107,7 +150,9 @@ class _SepetViewState extends State<SepetView> {
                       ),
                     ),
                   FilledButton(
-                    onPressed: engel == null ? _siparisVer : null,
+                    onPressed: engel == null && !_gonderiliyor
+                        ? _siparisVer
+                        : null,
                     child: const Text('Siparişi ver'),
                   ),
                 ],

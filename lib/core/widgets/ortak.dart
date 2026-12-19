@@ -2,8 +2,60 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:grooceries/core/models/siparis.model.dart';
 import 'package:grooceries/core/state/sepet_deposu.dart';
+import 'package:grooceries/core/sunucu/sunucu.dart';
 
 String euro(double tutar) => '€${tutar.toStringAsFixed(2)}';
+
+/// Sunucu işlemini yapar; olmazsa nedenini ekranda gösterir ve false döner.
+Future<bool> calistir(
+  BuildContext context,
+  Future<void> Function() islem,
+) async {
+  final mesaj = ScaffoldMessenger.of(context);
+  try {
+    await islem();
+    return true;
+  } on SunucuHatasi catch (h) {
+    // Yeni hata, eski bildirimin süresinin dolmasını beklemesin.
+    mesaj.clearSnackBars();
+    mesaj.showSnackBar(SnackBar(content: Text(h.mesaj)));
+    return false;
+  }
+}
+
+/// Siparişlerini görmek isteyen girişsiz müşteriye gösterilir.
+class GirisGerekli extends StatelessWidget {
+  const GirisGerekli({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: FilledButton(
+      onPressed: () => context.push('/giris'),
+      child: const Text('Siparişleriniz için giriş yapın'),
+    ),
+  );
+}
+
+/// İlk veri gelene kadar bekleme, gelmezse hata ve tekrar deneme ekranı.
+class Yukleniyor extends StatelessWidget {
+  final String? hata;
+  final VoidCallback tekrar;
+  const Yukleniyor({super.key, required this.hata, required this.tekrar});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: hata == null
+        ? const CircularProgressIndicator()
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(hata!),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: tekrar, child: const Text('Tekrar dene')),
+            ],
+          ),
+  );
+}
 
 class BosDurum extends StatelessWidget {
   final IconData ikon;
@@ -49,10 +101,12 @@ class SepetButonu extends StatelessWidget {
 class SiparisKarti extends StatelessWidget {
   final Siparis siparis;
   final List<Widget> butonlar;
+  final Widget? alt;
   const SiparisKarti({
     super.key,
     required this.siparis,
     this.butonlar = const [],
+    this.alt,
   });
 
   @override
@@ -85,11 +139,11 @@ class SiparisKarti extends StatelessWidget {
             Text('Alınacak: ${s.marketAdres}'),
             Text('Teslimat: ${s.teslimatAdresi}'),
             Text('Müşteri: ${s.musteriAd} · ${s.telefon}'),
-            if (s.kuryeAd != null) Text('Kurye: ${s.kuryeAd}'),
             if (butonlar.isNotEmpty) ...[
               const SizedBox(height: 12),
               Wrap(spacing: 8, runSpacing: 8, children: butonlar),
             ],
+            if (alt != null) ...[const SizedBox(height: 12), alt!],
           ],
         ),
       ),

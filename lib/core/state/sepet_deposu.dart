@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:grooceries/core/models/market.model.dart';
 import 'package:grooceries/core/models/siparis.model.dart';
 import 'package:grooceries/core/state/market_deposu.dart';
+import 'package:latlong2/latlong.dart';
 
 /// Sepet tek bir markete aittir, çünkü siparişi tek market hazırlar.
 /// Sadece ürün id'si ve adet tutulur; fiyat her zaman marketten okunur.
@@ -28,10 +29,12 @@ class SepetDeposu extends ChangeNotifier {
   double get toplam => araToplam + (market?.teslimatUcreti ?? 0);
 
   /// Sipariş verilemiyorsa nedenini, verilebiliyorsa null döner.
-  String? get engel {
+  String? engel(LatLng? konum) {
     final m = market;
     if (m == null || kalemler.isEmpty) return 'Sepetiniz boş';
     if (!m.acik) return '${m.ad} şu anda kapalı';
+    if (konum == null) return 'Teslimat konumunuzu seçin';
+    if (!m.teslimEder(konum)) return '${m.ad} bu konuma teslimat yapmıyor';
     if (araToplam < m.minSiparis) {
       return 'Minimum sipariş tutarı €${m.minSiparis.toStringAsFixed(2)}';
     }

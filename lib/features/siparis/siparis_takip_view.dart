@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:grooceries/core/models/siparis.model.dart';
+import 'package:grooceries/core/state/oturum_deposu.dart';
 import 'package:grooceries/core/state/siparis_deposu.dart';
+import 'package:grooceries/core/widgets/harita.dart';
 import 'package:grooceries/core/widgets/ortak.dart';
 
 class SiparisTakipView extends StatelessWidget {
@@ -11,9 +13,19 @@ class SiparisTakipView extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('Sipariş #$siparisId')),
     body: ListenableBuilder(
-      listenable: siparisDeposu,
+      listenable: Listenable.merge([siparisDeposu, oturumDeposu]),
       builder: (context, _) {
+        if (!oturumDeposu.girisYapildi) return const GirisGerekli();
         final s = siparisDeposu.bul(siparisId);
+        if (s == null && !siparisDeposu.yuklendi) {
+          return Yukleniyor(
+            hata: oturumDeposu.hata ?? siparisDeposu.hata,
+            tekrar: () {
+              oturumDeposu.yenile();
+              siparisDeposu.yenile();
+            },
+          );
+        }
         if (s == null) {
           return const BosDurum(
             ikon: Icons.receipt_long_outlined,
@@ -31,6 +43,14 @@ class SiparisTakipView extends StatelessWidget {
             else
               for (final adim in SiparisDurumu.values)
                 if (adim != SiparisDurumu.iptal) _adim(context, s, adim),
+            if (s.durum == SiparisDurumu.yolda)
+              SizedBox(
+                height: 220,
+                child: TeslimatHaritasi(
+                  siparis: s,
+                  kuryeKonumu: siparisDeposu.kuryeKonumlari[s.kuryeId],
+                ),
+              ),
             const Divider(height: 32),
             for (final k in s.kalemler)
               ListTile(
@@ -66,7 +86,11 @@ class SiparisTakipView extends StatelessWidget {
         style: TextStyle(fontWeight: simdi ? FontWeight.bold : null),
       ),
       subtitle: simdi && adim == SiparisDurumu.yolda
-          ? Text('Kuryeniz: ${s.kuryeAd}')
+          ? Text(
+              siparisDeposu.kuryeKonumlari.containsKey(s.kuryeId)
+                  ? 'Kuryenizi haritadan izleyebilirsiniz'
+                  : 'Kuryeniz yola çıktı',
+            )
           : null,
     );
   }

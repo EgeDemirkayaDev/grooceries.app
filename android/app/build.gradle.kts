@@ -5,6 +5,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Kurye uygulaması müşteri uygulamasıyla aynı telefona kurulabilsin diye
+// ayrı kimlik ve ad alır. Hangisinin derlendiğini -t seçeneği belirler.
+val kuryeUygulamasi =
+    (project.findProperty("target") as String?)?.endsWith("main_kurye.dart") == true
+
 android {
     namespace = "com.example.grooceries"
     compileSdk = flutter.compileSdkVersion
@@ -28,6 +33,9 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (kuryeUygulamasi) applicationIdSuffix = ".kurye"
+        manifestPlaceholders["uygulamaAdi"] =
+            if (kuryeUygulamasi) "Grooceries Kurye" else "Grooceries"
     }
 
     buildTypes {

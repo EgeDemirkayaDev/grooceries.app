@@ -1,9 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
-import 'package:grooceries/features/admin/admin_view.dart';
 import 'package:grooceries/features/home/home_view.dart';
-import 'package:grooceries/features/kurye/kurye_view.dart';
+import 'package:grooceries/features/konum/konum_sec_view.dart';
 import 'package:grooceries/features/market/market_detail_view.dart';
+import 'package:grooceries/features/oturum/giris_view.dart';
 import 'package:grooceries/features/sepet/sepet_view.dart';
 import 'package:grooceries/features/siparis/siparis_takip_view.dart';
 import 'package:grooceries/features/siparis/siparislerim_view.dart';
@@ -17,6 +16,7 @@ GoRouter routerOlustur() => GoRouter(
       builder: (context, state) =>
           MarketDetailView(marketId: state.pathParameters['id']!),
     ),
+    GoRoute(path: '/konum', builder: (context, state) => const KonumSecView()),
     GoRoute(path: '/sepet', builder: (context, state) => const SepetView()),
     GoRoute(
       path: '/siparisler',
@@ -27,12 +27,11 @@ GoRouter routerOlustur() => GoRouter(
       builder: (context, state) =>
           SiparisTakipView(siparisId: state.pathParameters['id']!),
     ),
-    // Giriş sistemi gelene kadar bu iki panel sadece geliştirme modunda açık.
-    // Böylece yayınlanan müşteri uygulamasında erişilemez.
-    if (kDebugMode) ...[
-      GoRoute(path: '/admin', builder: (context, state) => const AdminView()),
-      GoRoute(path: '/kurye', builder: (context, state) => const KuryeView()),
-    ],
+    GoRoute(
+      path: '/giris',
+      builder: (context, state) =>
+          GirisView(kayitAcik: true, girisSonrasi: () => context.pop()),
+    ),
   ],
 );
 
